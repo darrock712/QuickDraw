@@ -1,0 +1,9 @@
+Welcome to Copycat Canvas! This is a drawing game you play with your friends.
+
+When a round starts you'll be given a few seconds to see an image, and then it will disappear. Make sure only you see the image! Once the image disappears start drawing the image from memory as fast as you can - you'll only have a few moments to draw before time is up.
+
+When time is up, hand the phone to a friend. The friend can click the circular button with a question mark to see several similar images and compare them to your drawing. If your friend guesses the correct image using only your drawing, awesome! You guys score a point.
+
+For the next round let the guesser draw, and the drawer guess, so that everybody can have a turn.
+
+For extra fun, have a game going on each player's phone and pass the phones each time the drawing phase ends so that everyone is doing something all the time.
