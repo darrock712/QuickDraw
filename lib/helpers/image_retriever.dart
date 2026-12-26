@@ -3,49 +3,30 @@ import 'package:http/http.dart' as http;
 
 // Unsplash access key, passed in at build time so it is never committed:
 //   flutter run --dart-define=UNSPLASH_ACCESS_KEY=your_key
+// Without one, the game uses its built-in pictures (see offline_pictures.dart).
 const String unsplashAccessKey = String.fromEnvironment('UNSPLASH_ACCESS_KEY');
-List<String> apiKeys = [unsplashAccessKey];
-int apiIndex = 0;
 
-// Fetch 4 images from unsplash API given a search prompt (query)
-// Parameters:
-//   - http.Client client
-//   - String query search request/prompt
-// Returns:
-//   - A Future http.Response
-Future<http.Response> fetchImages(http.Client client, String query) async {
-  final response = client.get(Uri.parse('https://api.unsplash.com/photos/random?query=$query&count=4&client_id=${apiKeys[apiIndex]}'));
-  
-  // cycle through the api keys
-  if (apiIndex < apiKeys.length - 2) {
-    apiIndex ++;
-  } else {
-    apiIndex = 0;
+/// Turns an Unsplash response into image url -> description.
+/// Many photos have no description, so those get a general one built from the search [query].
+Map<String, String> parseImageResults(String responseBody, String query) {
+  final photos = (jsonDecode(responseBody) as List).cast<Map<String, dynamic>>();
+  return {
+    for (final photo in photos)
+      (photo['urls'] as Map<String, dynamic>)['regular'] as String: photo['alt_description'] as String? ?? 'Photo of $query',
+  };
+}
+
+/// Gets 4 image urls and their descriptions for a search [query].
+/// Throws if Unsplash refuses the request (bad key, over the hourly limit) or sends fewer than 4.
+Future<Map<String, String>> getImages(String query, {required http.Client client, required String accessKey}) async {
+  final url = Uri.https('api.unsplash.com', '/photos/random', {'query': query, 'count': '4'});
+  final response = await client
+      .get(url, headers: {'Authorization': 'Client-ID $accessKey'})
+      .timeout(const Duration(seconds: 10));
+  if (response.statusCode != 200) {
+    throw http.ClientException('Unsplash answered ${response.statusCode}', url);
   }
-
-  return response;
-}
-
-// Convert unsplash response to the images
-// Parameters:
-//   - String response to parse
-// Returns:
-//   - Map<String, String> with image urls and the alt description for the image
-Map<String, String> _parseImageResults(String responseBody){
-  final response = jsonDecode(responseBody) as List;
-  final images = response.map<String>((item) => item['urls']['regular']).toList();
-  final labels = response.map<String>((item) => item['alt_description']).toList();
-  
-  return Map.fromIterables(images, labels);
-}
-
-// Get 4 image urls and semantic labels for the query
-// Parameters:
-//   - String query to search
-// Returns
-//   - Future<Map<String, String>> with image urls and semantic labels
-Future<Map<String, String>> getImages(String query) async {
-  final client = http.Client();
-  final response = await fetchImages(client, query);
-  return _parseImageResults(response.body);
+  final images = parseImageResults(response.body, query);
+  if (images.length < 4) throw http.ClientException('Only ${images.length} pictures for "$query"', url);
+  return images;
 }

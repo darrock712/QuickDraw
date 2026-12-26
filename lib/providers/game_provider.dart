@@ -1,125 +1,124 @@
 import 'dart:math';
 
 import 'package:cse340_final/helpers/image_retriever.dart';
+import 'package:cse340_final/helpers/offline_pictures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:http/http.dart' as http;
 
-// Provider for game data 
+/// Holds a game: the four pictures of the round, which one is right, the guess and the score.
 class GameProvider extends ChangeNotifier {
+  /// Tests pass in their own [client], [accessKey] and [random].
+  GameProvider({http.Client? client, String accessKey = unsplashAccessKey, Random? random})
+      : _client = client ?? http.Client(),
+        _accessKey = accessKey,
+        _random = random ?? Random() {
+    getImage();
+  }
 
-  // Map to store image information: urls and semantic laabels
-  Map<String, String> _imageUrls = {};
-  // List of 4 images for the round
-  final List<Image> _images = [];
-  // bool for if we are still retrieving images
+  final http.Client _client;
+  final String _accessKey;
+  final Random _random;
+
+  List<String> _queries = [];
+  final List<Widget> _images = [];
   bool _isLoading = true;
-
-  // List of queries/search prompts
-  late final List<String> _queries;
-  // Random used to randomize correct image index + search query
-  final Random _random = Random();
-  // index for teh correct image
+  bool _disposed = false;
   int _correctImageIndex = -1;
-  // index for the guessed image
   int _guessImageIndex = -1;
-  // current score for the whole game
   int _currScore = 0;
+  int _offlineSet = -1;
 
-  // Constructor for GameProvider
-  GameProvider() {
-    getInitialData();
-  }
+  /// Null until the round has loaded.
+  Widget? get correctImage => _imageAt(_correctImageIndex);
 
-  // get the correctImage as an Image
-  Image? get correctImage {
-    if(_correctImageIndex < 0) {
-      return null;
-    }else {
-      return _images[_correctImageIndex];}
-  }
+  /// Null until the player has guessed.
+  Widget? get guessedImage => _imageAt(_guessImageIndex);
 
-  // get the guessed image as an Image
-  Image? get guessedImage {
-    if (_images.isEmpty) {
-      return null;
-    }
-    return _images[_guessImageIndex];
-  }
+  Widget? _imageAt(int index) => index >= 0 && index < _images.length ? _images[index] : null;
 
-  // set the index for the guessed image
-  set guessImageIndex(int i) {_guessImageIndex = i;}
+  set guessImageIndex(int i) => _guessImageIndex = i;
 
-  // get the list of Images for the round
-  List<Image> get images {return _images;}
-
-  // get the current score
-  int get score {return _currScore;}
-
-  // get if we're still loading images
+  List<Widget> get images => _images;
+  int get score => _currScore;
   bool get isLoading => _isLoading;
 
-  // fetch the queries from the file in assets as a list of strings
-  fetchFileData() async{
-    String responseText;
-    responseText = await rootBundle.loadString('assets/queries.txt');
-    _queries = responseText.split('\n');
-  }
+  /// Search prompts, one per line. The file has Windows line endings, so each line is trimmed.
+  static List<String> parseQueries(String file) =>
+      file.split('\n').map((line) => line.trim()).where((line) => line.isNotEmpty).toList();
 
-  // Get the initial data required when we first start the app (first round of images and queries)
-  void getInitialData() async {
-    await fetchFileData();
-    getImage();
-    notifyListeners();
-  }
-
-  // Get the images for each round
-  void getImage() async {
+  /// Loads the pictures for the next round. Falls back to the built-in ones when there is no key or
+  /// Unsplash can't be reached, so a round can always be played.
+  Future<void> getImage() async {
     _isLoading = true;
-    notifyListeners();
+    _correctImageIndex = -1;
+    _guessImageIndex = -1;
+    _images.clear();
+    // Not notifying here: screens call this while they are being replaced.
 
-    try {
-      _correctImageIndex = -1;
-      _imageUrls.clear();
-      _images.clear();
-      var queryIndex = _random.nextInt(_queries.length);
-      debugPrint("query: ${_queries[queryIndex]}");
-      _imageUrls = await getImages(_queries[queryIndex]);
-      for(String url in _imageUrls.keys) {
-        _images.add(Image.network(
-          url,
-          height: 400,
-          width: 400,
-          fit: BoxFit.cover,
-          semanticLabel: _imageUrls[url],
-          loadingBuilder: (context, child, loadingProgress) {
-            if (loadingProgress == null) {
-              return child;
-            } else {
-              return const CircularProgressIndicator();
-            }
-          }
-        ));
+    List<Widget>? round;
+    if (_accessKey.isNotEmpty) {
+      try {
+        if (_queries.isEmpty) _queries = parseQueries(await rootBundle.loadString('assets/queries.txt'));
+        final photos = await getImages(_queries[_random.nextInt(_queries.length)], client: _client, accessKey: _accessKey);
+        round = [for (final MapEntry(:key, :value) in photos.entries) _photo(key, value)];
+      } catch (e) {
+        debugPrint('Using built-in pictures: $e');
       }
-      
-      _correctImageIndex = _random.nextInt(_images.length);
-    } catch (e) {
-      debugPrint('Error fetching images: $e');
-      _images.clear();
-    } finally {
-      _isLoading = false;
-      notifyListeners();
     }
+    round ??= _offlineRound();
+    if (_disposed) return;
+
+    _images.addAll(round);
+    _correctImageIndex = _random.nextInt(_images.length);
+    _isLoading = false;
+    notifyListeners();
   }
 
-  // Update the score only if the bool isCorrect parameter is true
+  /// Never the same set twice in a row.
+  List<Widget> _offlineRound() {
+    var next = _random.nextInt(offlineSets.length - (_offlineSet < 0 ? 0 : 1));
+    if (_offlineSet >= 0 && next >= _offlineSet) next++;
+    _offlineSet = next;
+    final set = offlineSets[next].entries.toList()..shuffle(_random);
+    return [for (final MapEntry(:key, :value) in set) _emoji(key, value)];
+  }
+
+  Widget _photo(String url, String label) => Image.network(
+        url,
+        height: 400,
+        width: 400,
+        fit: BoxFit.cover,
+        semanticLabel: label,
+        loadingBuilder: (context, child, progress) => progress == null ? child : const CircularProgressIndicator(),
+      );
+
+  Widget _emoji(String emoji, String label) => Semantics(
+        key: ValueKey(emoji),
+        image: true,
+        label: label,
+        child: ExcludeSemantics(
+          child: Container(
+            height: 280,
+            width: 280,
+            alignment: Alignment.center,
+            color: const Color(0xFFF2F2F2),
+            child: Text(emoji, style: const TextStyle(fontSize: 160)),
+          ),
+        ),
+      );
+
   void updateScore(bool isCorrect) {
-    if (isCorrect) {
-      _currScore++;
-    }
+    if (isCorrect) _currScore++;
   }
 
-  // reset the score (used when we start a new game)
-  void resetScore() {
-    _currScore = 0;
+  /// Used when a new game starts.
+  void resetScore() => _currScore = 0;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _client.close();
+    super.dispose();
   }
 }

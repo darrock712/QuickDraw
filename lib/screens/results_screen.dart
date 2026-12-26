@@ -21,8 +21,9 @@ class ResultsScreen extends StatelessWidget {
     @override
   Widget build(BuildContext context) {
     // Intializes the game provider
-    final gameProvider = Provider.of<GameProvider>(context); 
-    final drawingProvider = Provider.of<DrawingProvider>(context);
+    // Not listening: loading the next round must not change this one while it slides away.
+    final gameProvider = Provider.of<GameProvider>(context, listen: false);
+    final drawingProvider = Provider.of<DrawingProvider>(context, listen: false);
 
     // Checks whether the guess was correct or not
     final isCorrect = gameProvider.correctImage == gameProvider.guessedImage;
