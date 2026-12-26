@@ -1,19 +1,33 @@
 # QuickDraw (Copycat Canvas)
 
-A pass-and-play drawing game built with Flutter. A player is shown an image for a few seconds, draws it from memory against a timer, then hands the phone to a friend, who tries to pick the original out of four similar images. A correct guess scores a point for the pair.
+[![ci](https://github.com/darrock712/QuickDraw/actions/workflows/ci.yml/badge.svg)](https://github.com/darrock712/QuickDraw/actions/workflows/ci.yml)
 
-Built by a team of five as the final project for CSE 340 (Interaction Programming) at the University of Washington, Autumn 2024. This repository was created later from the submitted project, so it has no commit history from the original development.
+A pass-and-play drawing game built with Flutter. One player sees a picture for five seconds, then draws it from memory against a timer. They hand the phone to a friend, who has to pick the original out of four similar pictures. A right guess scores a point for the pair.
+
+Built by a team of five as the final project for CSE 340 (Interaction Programming) at the University of Washington, Autumn 2024. This repository was made later from the submitted project, so it has no history from the original development.
+
+# Updates since the course (December 2026)
+
+- **Plays with no setup.** The game used to need an Unsplash key and got stuck without one. It now has 12 built-in sets of look-alike pictures, used when there is no key, no internet, or Unsplash's limit is reached.
+- **Bugs fixed.** A photo with no description broke the round, and every search prompt was sent with a stray line ending.
+- **Key handling.** The Unsplash key is sent in a header, not in the URL.
+- **Tests and CI.** 9 tests cover loading, every fallback, guessing and scoring, and run in GitHub Actions on each push.
 
 # Running the app
-The game fetches images from the [Unsplash API](https://unsplash.com/documentation). Create a free Unsplash developer app, then pass its access key at build time:
 
 ```sh
 flutter pub get
+flutter run
+flutter test
+```
+
+For photo rounds, create a free [Unsplash](https://unsplash.com/documentation) developer app and pass its access key:
+
+```sh
 flutter run --dart-define=UNSPLASH_ACCESS_KEY=your_access_key
 ```
 
-# App compatability
-- This app is designed mainly as a mobile app but it can also be played on desktop. Simply run flutter run --release to debug (and ensure your device is connected to internet). Note that our app has only been tested on desktops and android devices (So there may be ios permissions that haven't been allowed).
+It is designed for phones and also runs on desktop. It has been tested on Android and desktop, not on iOS.
 
 # Project structure
 - assets
@@ -25,6 +39,7 @@ flutter run --dart-define=UNSPLASH_ACCESS_KEY=your_access_key
 - lib
     - helpers
         - image_retriever.dart: functions for Unsplash API and to get images for our game
+        - offline_pictures.dart: built-in picture sets for playing without a key or internet
     - models (from Drawing assignment)
         - draw_actions
             - actions folder: different drawing actions (clear, line, null, oval, stroke)
